@@ -382,7 +382,8 @@ class Brain:
         typical move, how much of it fees+spread eat, and how often a trade at a random time would have
         made money under the realistic grading rules. Recommends the shortest horizon where costs are at most a
         quarter of a typical move."""
-        key = (label_signature({**st, "horizon_hours": 0}), tuple(st["symbols"]), days)
+        # keyed to the current hour too, so new candles (or a finished download) always give a fresh answer
+        key = (label_signature({**st, "horizon_hours": 0}), tuple(st["symbols"]), days, int(now() // 3600))
         hit = self.status.get("_horizon_cache")
         if hit and hit[0] == key and time.time() - hit[1] < 3600:
             return hit[2]
@@ -423,8 +424,9 @@ class Brain:
         rec = next((r["hours"] for r in rows if r["cost_share"] is not None and r["cost_share"] <= 0.25
                     and r["hours"] >= 2 * tfh), rows[-1]["hours"] if rows else None)
         out = {"rows": rows, "recommended": rec, "days": days, "timeframe": st["timeframe"],
-               "current": st["horizon_hours"]}
-        self.status["_horizon_cache"] = (key, time.time(), out)
+               "current": st["horizon_hours"], "coins": len(sets), "coins_total": len(st["symbols"])}
+        if rows and len(sets) == len(st["symbols"]):  # never cache an empty or mid-download answer
+            self.status["_horizon_cache"] = (key, time.time(), out)
         return out
 
     # ---------- model management ----------

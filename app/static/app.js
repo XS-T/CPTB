@@ -106,7 +106,7 @@ const FIELDS = [
   ['auto_threshold', 'Auto-tune entry confidence', 'bool', 'Learns the best threshold from its graded predictions'],
   ['exit_threshold', 'Exit if confidence drops below', 'number', ''],
   ['max_position_pct', 'Max position size (fraction of Alpaca equity)', 'number', 'Scaled down when less confident'],
-  ['max_open_positions', 'Max open positions', 'number', ''],
+  ['max_open_positions', 'Max open positions', 'number', 'Bot-managed positions at once (1–20)'],
   ['stop_atr_mult', 'Stop loss (× ATR)', 'number', ''],
   ['tp_atr_mult', 'Take profit (× ATR)', 'number', ''],
   ['trailing_stop', 'Trailing stop', 'bool', 'Stop follows price up'],
@@ -127,7 +127,7 @@ const FIELDS = [
   ['keep_retired_models', 'Retired models to keep', 'number', 'Newest ones kept for rollback'],
   ['history_days', 'History to learn from (days)', 'number', '0 = every bar Alpaca has (recommended); newer data still counts more'],
   ['recency_half_life_days', 'Recency half-life (days)', 'number', 'Newer data counts more'],
-  ['min_edge', 'Min edge over costs', 'number', 'Extra move needed to count as a win'],
+  ['min_edge', 'Min edge over costs (fraction)', 'number', 'Extra move needed to count as a win. 0.006 = 0.6%'],
 ];
 let formBuilt = false, S = null;
 function buildForm(st) {
@@ -341,8 +341,9 @@ async function refreshHorizons(force) {
   $('horizonTbl').innerHTML = '<tr><td class="muted">Working it out from your Alpaca price history…</td></tr>';
   try {
     const r = await api('/api/horizons');
-    if (!r.rows.length) { $('horizonTbl').innerHTML = '<tr><td class="muted">Needs price history first — try again after the download finishes.</td></tr>'; return; }
-    $('horizonNote').textContent = `Last ${r.days} days of your Alpaca data on ${r.timeframe} candles. Round-trip cost (fees + spread, from Alpaca) is ${pct(r.rows[0].cost, 2)}. ` +
+    if (!r.rows.length) { horizonLoaded = 0; $('horizonTbl').innerHTML = '<tr><td class="muted">Needs price history first — try again after the download finishes.</td></tr>'; return; }
+    if (r.coins < r.coins_total) horizonLoaded = 0;  // some coins still downloading: re-check next visit
+    $('horizonNote').textContent = `Last ${r.days} days of your Alpaca data on ${r.timeframe} candles (${r.coins} of ${r.coins_total} coins have enough history). Round-trip cost (fees + spread, from Alpaca) is ${pct(r.rows[0].cost, 2)}. ` +
       `Recommended: the shortest horizon where costs eat at most a quarter of a typical move.`;
     $('horizonTbl').innerHTML = '<tr><th>Horizon</th><th>Typical move</th><th>Costs eat</th><th>Random entry wins</th><th>Random entry avg net</th><th></th></tr>' + r.rows.map(x => {
       const lab = x.hours < 24 || x.hours % 24 ? x.hours + 'h' : (x.hours / 24) + (x.hours === 24 ? ' day' : ' days');
