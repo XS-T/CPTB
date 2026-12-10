@@ -22,21 +22,32 @@ Required variables: `ADMIN_PASSWORD`, `ALPACA_PAPER_KEY`, `ALPACA_PAPER_SECRET`.
 
 1. Push this project to a GitHub repo. It can be private.
 2. In Portainer: **Stacks → Add stack** → name it `crypto-bot` → **Repository**.
-   - Repository URL: `https://github.com/<you>/crypto-bot`
-   - Reference: `refs/heads/main`
+   - Repository URL: `https://github.com/XS-T/CPTB`
+   - Reference: `refs/heads/master`
    - Compose path: `deploy/portainer/stack-git.yml`, or `deploy/portainer-traefik/stack-git.yml` for Traefik
    - For a private repo: turn on **Authentication** and use a GitHub token with repo read access.
 3. Under **Environment variables**, click **Load variables from .env file** and upload your filled-in copy of `deploy/stack.env.example`, or add the variables one by one.
 4. **Deploy the stack.** The first build takes a few minutes, mostly installing pandas and scikit-learn.
-5. Optional: turn on **GitOps updates** (polling or webhook), so pushing to `main` redeploys automatically.
+5. Optional: turn on **GitOps updates** (polling or webhook), so pushing to `master` redeploys automatically.
 
 ## Option B: prebuilt image
 
-**Option B1: GitHub builds it for you.** `.github/workflows/docker-publish.yml` builds `ghcr.io/<you>/crypto-bot:latest` (amd64 + arm64) on every push to `main`.
-1. Push to GitHub, then wait for the **docker-publish** action to finish (Actions tab).
-2. If the package is private: in Portainer go to **Registries → Add registry → GitHub**, using a token with `read:packages`. Or make the package public under GitHub → Packages → crypto-bot → Settings.
-3. **Stacks → Add stack → Web editor.** Paste `deploy/portainer/stack-image.yml` (or the `-traefik` one) and set `BOT_IMAGE=ghcr.io/<you>/crypto-bot:latest`.
+**Option B1: GitHub builds it for you.** `.github/workflows/docker-publish.yml` builds `ghcr.io/xs-t/crypto-bot:latest` (amd64 + arm64) on every push to `master`. GHCR image names are always lowercase.
+
+1. Push to GitHub, then wait for the **docker-publish** action to finish (Actions tab, green tick).
+2. **A private repo makes a private image.** If Portainer already pulls your other private GHCR images, skip this step. Otherwise do one of these:
+   - **Give Portainer a login (keeps it private):**
+     1. On GitHub: Settings → Developer settings → Personal access tokens → **Tokens (classic)** → Generate new token (classic). Tick only `read:packages`. GitHub Packages don't accept fine-grained tokens.
+     2. In Portainer: **Registries → Add registry → Custom registry**. Name it `GHCR`, set the registry URL to `ghcr.io`, and turn on authentication. Username: `XS-T`. Password: the token. Save. (Newer Portainer versions also offer a **GitHub** registry type; use the same username and token.)
+   - **Or make the image public:** GitHub → your profile → **Packages → crypto-bot → Package settings → Change visibility → Public**. The code stays private; only the built image becomes pullable by anyone.
+3. **Stacks → Add stack → Web editor.** Paste `deploy/portainer/stack-image.yml` (or the `-traefik` one). `BOT_IMAGE` already defaults to `ghcr.io/xs-t/crypto-bot:latest`.
 4. To update later: open the stack, click **Update the stack**, and tick **Re-pull image**. Or set `PULL_POLICY=always`.
+
+**"error from registry: unauthorized"** means GHCR refused the pull. GHCR gives the same answer for an image name that doesn't exist, so check, in this order:
+1. `BOT_IMAGE` is exactly `ghcr.io/xs-t/crypto-bot:latest`. Older copies of these stack files defaulted to the placeholder `ghcr.io/your-github-user/...`, which always fails this way.
+2. The docker-publish action has finished (Actions tab, green tick).
+3. Portainer can see the image: if it already pulls your other private GHCR images, it can pull this one too; otherwise do step 2 above.
+4. The token has `read:packages` and is a classic token, not a fine-grained one.
 
 **Option B2: build on the Portainer host.** Copy the project to the server and run `sh deploy/build-image.sh` there. Then use the image stack with `BOT_IMAGE=crypto-bot:latest`.
 

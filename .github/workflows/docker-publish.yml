@@ -1,5 +1,5 @@
-# Builds the Docker image on every push to main and publishes it to GitHub Container Registry:
-#   ghcr.io/<your-github-user>/crypto-bot:latest   (amd64 + arm64)
+# Builds the Docker image on every push to master and publishes it to GitHub Container Registry:
+#   ghcr.io/xs-t/crypto-bot:latest   (amd64 + arm64; GHCR names are always lowercase)
 # Then point BOT_IMAGE at it in the Portainer image stack. If the package is private, add GHCR as a
 # registry in Portainer (Registries > Add > GitHub, with a token that has read:packages).
 name: docker-publish

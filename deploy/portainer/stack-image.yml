@@ -3,7 +3,7 @@
 # Full guide: deploy/README.md
 services:
   crypto-bot:
-    image: ${BOT_IMAGE:-ghcr.io/your-github-user/crypto-bot:latest}   # or crypto-bot:latest if built on the host
+    image: ${BOT_IMAGE:-ghcr.io/xs-t/crypto-bot:latest}   # or crypto-bot:latest if built on the host
     pull_policy: ${PULL_POLICY:-missing}   # "always" to pick up new GHCR builds on each redeploy
     container_name: crypto-bot
     restart: unless-stopped
