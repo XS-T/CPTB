@@ -341,8 +341,9 @@ async function refreshHorizons(force) {
   $('horizonTbl').innerHTML = '<tr><td class="muted">Working it out from your Alpaca price history…</td></tr>';
   try {
     const r = await api('/api/horizons');
-    if (!r.rows.length) { $('horizonTbl').innerHTML = '<tr><td class="muted">Needs price history first — try again after the download finishes.</td></tr>'; return; }
-    $('horizonNote').textContent = `Last ${r.days} days of your Alpaca data on ${r.timeframe} candles. Round-trip cost (fees + spread, from Alpaca) is ${pct(r.rows[0].cost, 2)}. ` +
+    if (!r.rows.length) { horizonLoaded = 0; $('horizonTbl').innerHTML = '<tr><td class="muted">Needs price history first — try again after the download finishes.</td></tr>'; return; }
+    if (r.coins < r.coins_total) horizonLoaded = 0;  // some coins still downloading: re-check next visit
+    $('horizonNote').textContent = `Last ${r.days} days of your Alpaca data on ${r.timeframe} candles (${r.coins} of ${r.coins_total} coins have enough history). Round-trip cost (fees + spread, from Alpaca) is ${pct(r.rows[0].cost, 2)}. ` +
       `Recommended: the shortest horizon where costs eat at most a quarter of a typical move.`;
     $('horizonTbl').innerHTML = '<tr><th>Horizon</th><th>Typical move</th><th>Costs eat</th><th>Random entry wins</th><th>Random entry avg net</th><th></th></tr>' + r.rows.map(x => {
       const lab = x.hours < 24 || x.hours % 24 ? x.hours + 'h' : (x.hours / 24) + (x.hours === 24 ? ' day' : ' days');
