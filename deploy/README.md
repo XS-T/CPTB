@@ -35,7 +35,7 @@ Required variables: `ADMIN_PASSWORD`, `ALPACA_PAPER_KEY`, `ALPACA_PAPER_SECRET`.
 **Option B1: GitHub builds it for you.** `.github/workflows/docker-publish.yml` builds `ghcr.io/xs-t/crypto-bot:latest` (amd64 + arm64) on every push to `master`. GHCR image names are always lowercase.
 
 1. Push to GitHub, then wait for the **docker-publish** action to finish (Actions tab, green tick).
-2. **A private repo makes a private image,** so Portainer needs a GitHub login to pull it. Do one of these:
+2. **A private repo makes a private image.** If Portainer already pulls your other private GHCR images, skip this step. Otherwise do one of these:
    - **Give Portainer a login (keeps it private):**
      1. On GitHub: Settings → Developer settings → Personal access tokens → **Tokens (classic)** → Generate new token (classic). Tick only `read:packages`. GitHub Packages don't accept fine-grained tokens.
      2. In Portainer: **Registries → Add registry → Custom registry**. Name it `GHCR`, set the registry URL to `ghcr.io`, and turn on authentication. Username: `XS-T`. Password: the token. Save. (Newer Portainer versions also offer a **GitHub** registry type; use the same username and token.)
@@ -43,11 +43,11 @@ Required variables: `ADMIN_PASSWORD`, `ALPACA_PAPER_KEY`, `ALPACA_PAPER_SECRET`.
 3. **Stacks → Add stack → Web editor.** Paste `deploy/portainer/stack-image.yml` (or the `-traefik` one). `BOT_IMAGE` already defaults to `ghcr.io/xs-t/crypto-bot:latest`.
 4. To update later: open the stack, click **Update the stack**, and tick **Re-pull image**. Or set `PULL_POLICY=always`.
 
-**"error from registry: unauthorized"** means GHCR refused the pull. Check, in this order:
-- the image is private and Portainer has no GHCR registry login (step 2);
-- `BOT_IMAGE` still points at a placeholder or a different name (it must be `ghcr.io/xs-t/crypto-bot:latest`);
-- the token lacks `read:packages`, or is a fine-grained token;
-- the docker-publish action hasn't finished yet.
+**"error from registry: unauthorized"** means GHCR refused the pull. GHCR gives the same answer for an image name that doesn't exist, so check, in this order:
+1. `BOT_IMAGE` is exactly `ghcr.io/xs-t/crypto-bot:latest`. Older copies of these stack files defaulted to the placeholder `ghcr.io/your-github-user/...`, which always fails this way.
+2. The docker-publish action has finished (Actions tab, green tick).
+3. Portainer can see the image: if it already pulls your other private GHCR images, it can pull this one too; otherwise do step 2 above.
+4. The token has `read:packages` and is a classic token, not a fine-grained one.
 
 **Option B2: build on the Portainer host.** Copy the project to the server and run `sh deploy/build-image.sh` there. Then use the image stack with `BOT_IMAGE=crypto-bot:latest`.
 
