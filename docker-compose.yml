@@ -1,0 +1,19 @@
+# Plain Docker Compose (any Linux box / VPS). For Portainer use the files in deploy/ — see deploy/README.md.
+services:
+  bot:
+    build: .
+    image: crypto-bot:latest
+    container_name: crypto-bot
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      HOST: 0.0.0.0
+      DATA_DIR: /data
+    volumes:
+      - crypto-bot-data:/data      # named volume: works with the container's non-root user
+    # Localhost only. Use an SSH tunnel, or Traefik (deploy/portainer-traefik) for HTTPS on a domain.
+    ports:
+      - "127.0.0.1:8000:8000"
+
+volumes:
+  crypto-bot-data:
