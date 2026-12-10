@@ -106,7 +106,7 @@ const FIELDS = [
   ['auto_threshold', 'Auto-tune entry confidence', 'bool', 'Learns the best threshold from its graded predictions'],
   ['exit_threshold', 'Exit if confidence drops below', 'number', ''],
   ['max_position_pct', 'Max position size (fraction of Alpaca equity)', 'number', 'Scaled down when less confident'],
-  ['max_open_positions', 'Max open positions', 'number', ''],
+  ['max_open_positions', 'Max open positions', 'number', 'Bot-managed positions at once (1–20)'],
   ['stop_atr_mult', 'Stop loss (× ATR)', 'number', ''],
   ['tp_atr_mult', 'Take profit (× ATR)', 'number', ''],
   ['trailing_stop', 'Trailing stop', 'bool', 'Stop follows price up'],
@@ -127,7 +127,7 @@ const FIELDS = [
   ['keep_retired_models', 'Retired models to keep', 'number', 'Newest ones kept for rollback'],
   ['history_days', 'History to learn from (days)', 'number', '0 = every bar Alpaca has (recommended); newer data still counts more'],
   ['recency_half_life_days', 'Recency half-life (days)', 'number', 'Newer data counts more'],
-  ['min_edge', 'Min edge over costs', 'number', 'Extra move needed to count as a win'],
+  ['min_edge', 'Min edge over costs (fraction)', 'number', 'Extra move needed to count as a win. 0.006 = 0.6%'],
 ];
 let formBuilt = false, S = null;
 function buildForm(st) {
