@@ -113,6 +113,9 @@ const FIELDS = [
   ['trailing_stop', 'Trailing stop', 'bool', 'Stop follows price up'],
   ['max_daily_loss_pct', 'Daily loss kill switch (fraction)', 'number', 'vs Alpaca equity at previous close. 0.05 = -5%'],
   ['use_meta_filter', 'Learn from own trades (meta filter)', 'bool', 'Vetoes setups that keep losing'],
+  ['trade_learning_gate', 'Predictions first, then trade data', 'bool', 'Trades only teach once graded predictions prove good (thresholds below)'],
+  ['trade_learning_min_graded', 'Graded predictions before trade data', 'number', ''],
+  ['trade_learning_min_auc', 'Skill needed before trade data (AUC)', 'number', '0.5 = coin flip; on unseen data'],
   ['max_data_age_hours', 'Check: max data age (hours)', 'number', 'Newest Alpaca candle older than this → abstain'],
   ['max_gap_hours', 'Check: max missing hours (of last 48)', 'number', ''],
   ['bad_tick_sigma', 'Check: suspect-candle size (× typical move)', 'number', ''],
@@ -437,6 +440,10 @@ async function refreshStatus() {
       <tr><td>Training examples</td><td class="num">${m.metrics?.candle_samples != null ? `${m.metrics.candle_samples.toLocaleString()} from price history · ${m.metrics.trade_samples} from own trades` : '—'}</td></tr>
       <tr><td>Grading</td><td>realistic trade: ${S.horizon_hours}h max hold, fees + spread, stop ${S.stop_atr_mult}×ATR / target ${S.tp_atr_mult}×ATR${S.trailing_stop ? ', trailing' : ''}</td></tr>
       <tr><td>Real fill slippage (Alpaca)</td><td class="num">${s.engine.fill_slippage ? `${pct(s.engine.fill_slippage.median, 3)} median of ${s.engine.fill_slippage.n} fills → used in costs` : 'needs 10+ fills'}</td></tr>
+      <tr><td>Trade data in learning</td><td>${(() => { const g = (m.meta || {}).trade_gate; if (!g) return '—';
+        if (!g.enabled) return '<span class="pill">gate off: trades count from the first one</span>';
+        return g.ok ? '<span class="pill win">on: predictions proved good</span>' : '<span class="pill">waiting for predictions to prove good</span> <span class="muted small">' +
+          g.checks.filter(c => !c.ok).map(c => esc(c.name + ': ' + c.detail)).join(' · ') + '</span>'; })()}</td></tr>
       <tr><td>Trade meta-model</td><td>${m.meta_active ? `<span class="pill win">active</span> ${m.meta.meta_trades} trades` : `<span class="pill">needs ${S.min_trades_for_meta} closed trades</span>`}</td></tr>
     </table>`;
   $('retrainBtn').disabled = m.training;
