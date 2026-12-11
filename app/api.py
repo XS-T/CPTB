@@ -649,7 +649,8 @@ def set_mode(body: ModeIn, user: User = Auth):
     if body.mode == "live":
         if config.DATA_SOURCE == "synthetic":
             raise HTTPException(400, "Live trading is disabled in synthetic demo mode")
-        if not check_pw(body.password, user.password_hash):
+        # the hub re-checks its own user's password and 2FA code before it forwards this
+        if not getattr(user, "service", False) and not check_pw(body.password, user.password_hash):
             raise HTTPException(400, "Password is wrong")
         if body.confirm != "GO LIVE":
             raise HTTPException(400, 'Type GO LIVE to confirm')
