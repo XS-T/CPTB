@@ -40,6 +40,12 @@ SESSION_HOURS = int(os.getenv("SESSION_HOURS", "12"))
 # Empty (the default) = served at the site root, as before.
 _bp = os.getenv("BASE_PATH", "").strip().strip("/")
 BASE_PATH = f"/{_bp}" if _bp else ""
+# Managed by the Predictions Bot hub: the hub's server calls this bot's API with this shared secret
+# (header X-Internal-Token), over the private Docker network. Empty = off. 16+ characters.
+INTERNAL_TOKEN = os.getenv("INTERNAL_TOKEN", "").strip()
+# Headless: no dashboard pages or password logins at all; only the internal-token API and /healthz.
+# Used inside the combined stack, where the hub is the only dashboard.
+HEADLESS = os.getenv("HEADLESS", "false").strip().lower() in ("1", "true", "yes")
 # Login cookie name. Bots sharing one domain (behind the hub) need different names so logins don't collide.
 COOKIE_NAME = os.getenv("COOKIE_NAME", "cb_session")
 COOKIE_SECURE = os.getenv("COOKIE_SECURE", "false").lower() == "true"

@@ -1,5 +1,7 @@
+import hmac
 import secrets
 import time
+from dataclasses import dataclass
 from collections import defaultdict, deque
 
 import bcrypt
@@ -57,7 +59,32 @@ def make_token(user: User) -> str:
                        "exp": int(time.time()) + config.SESSION_HOURS * 3600}, SECRET, algorithm="HS256")
 
 
+@dataclass
+class ServiceUser:
+    """The hub acting on behalf of one of its users (named in X-Acting-User)."""
+    username: str
+    id: None = None
+    password_hash: str = ""
+    token_version: int = 0
+    service: bool = True
+
+
+def internal_user(request: Request):
+    """The hub, if the request carries the right internal token (constant-time compare); else None."""
+    tok = config.INTERNAL_TOKEN
+    got = request.headers.get("x-internal-token", "")
+    if len(tok) >= 16 and got and hmac.compare_digest(got.encode(), tok.encode()):
+        who = "".join(c for c in request.headers.get("x-acting-user", "unknown") if c.isprintable())[:60]
+        return ServiceUser(username=f"hub:{who}")
+    return None
+
+
 def current_user(request: Request) -> User:
+    svc = internal_user(request)
+    if svc is not None:
+        return svc  # server-to-server; the hub does its own login, roles and CSRF checks
+    if config.HEADLESS:
+        raise HTTPException(401, "This bot is managed by the Predictions Bot hub")
     tok = request.cookies.get(COOKIE)
     if not tok:
         raise HTTPException(401, "Not logged in")

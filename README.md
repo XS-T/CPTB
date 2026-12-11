@@ -141,6 +141,18 @@ Settings → **Prediction horizon** sets how far ahead it predicts, which is als
 
 ## How the bot learns from its Alpaca trades
 
+**No trading until the predictions prove accurate.** While the checks below are failing, the bot buys nothing, on paper or live. It keeps predicting, grading and learning from price history, and stops, targets and exits still run on anything it already holds. Switching to live is also refused until they pass.
+- **Where to see it:** the status strip says "trading locked until predictions prove accurate", and the Checks tab and the hub's overview show what it's waiting for.
+- **When it changes:** the log and alerts record each lock and unlock.
+- **Setting:** **No trading until predictions prove accurate** (on by default).
+
+**Predictions first, then trade data.** Closed trades only start teaching once the bot's graded predictions have proven good. That applies to trades as training examples, to the losing-setups filter, and on the Predictions Bot to CPTB's trades too. Three things must all be true:
+- **Enough predictions graded:** 300 by default.
+- **Real skill on unseen data:** the live model's AUC is 0.55 or more.
+- **Honest confidence:** on recent predictions, what it said matches what happened within 10 points, and the trade signals aren't overconfident.
+
+With the trading lockout on (the default), trades only start once the gate opens; with it off, the bot paper trades meanwhile and keeps every trade, so they all teach the moment the gate opens. The Learning tab shows what it's still waiting for. Settings: **Predictions first, then trade data** (on/off) and the two thresholds.
+
 - **Every closed trade** feeds the trade-history (meta) model. A trade counts as a win only if it made money after the fees Alpaca actually charged.
   - Sell fees post at end of day, so when they arrive the bot corrects the trade and re-learns.
   - Positions you close yourself on Alpaca are booked at Alpaca's fill price and learned from too.
@@ -317,6 +329,19 @@ app/engine.py         Main loop: Alpaca sync (account, costs, positions, fees), 
 app/api.py            Dashboard API (login, sessions, controls)
 app/static/           Dashboard UI
 ```
+
+## Tests
+
+`pip install -r requirements-dev.txt && python -m pytest -q tests` (CI runs it on every push and pull request):
+- **Trading:** against a strict fake Alpaca. Covers the paper trade test, buy/sell round trips with real fee and slippage records (including the later CFEE fee sync), spending limits, kill switch and pause, weak signals not trading, and quantities Alpaca accepts.
+- **Learning:** the trade-outcome rules (flat market, target, stop, same-hour tie, gap through the stop), finding a real pattern on unseen data, not inventing one in noise, and the full train → predict → grade pipeline.
+- **API:** login and CSRF, the hub's internal key, headless mode, and `/api/validate`.
+
+## Managed by the Predictions Bot hub
+
+In the combined stack (XS-T/Predictions-Bot), CPTB runs with `HEADLESS=true` and `INTERNAL_TOKEN=<secret>`:
+- **No pages or password login of its own.** The hub's server calls this API with `X-Internal-Token`, and logs each action under the hub user who made it (`hub:<name>`).
+- **`GET /api/validate`** reports whether trading and learning are actually working: engine, Alpaca account, fresh data, model and retraining, unseen-data AUC, predictions being made and graded, confidence vs reality, kill switch, and recent errors.
 
 ## Notes
 

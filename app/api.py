@@ -6,7 +6,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from . import config
 from .auth import (COOKIE, check_pw, current_user, hash_pw, make_token, rate_limited, record_fail)
@@ -45,8 +45,14 @@ def page(name: str) -> HTMLResponse:
 COOKIE_PATH = config.BASE_PATH or "/"
 
 
+def _no_pages_when_headless():
+    if config.HEADLESS:
+        raise HTTPException(404, "This bot is managed by the Predictions Bot hub; it has no dashboard of its own")
+
+
 @app.get("/")
 def index(request: Request):
+    _no_pages_when_headless()
     if not request.cookies.get(COOKIE):
         return RedirectResponse(f"{config.BASE_PATH}/login")
     return page("index.html")
@@ -63,6 +69,7 @@ def healthz():
 
 @app.get("/login")
 def login_page():
+    _no_pages_when_headless()
     return page("login.html")
 
 
@@ -74,6 +81,7 @@ class LoginIn(BaseModel):
 
 @app.post("/api/login")
 def login(body: LoginIn, request: Request, response: Response):
+    _no_pages_when_headless()
     ip = request.client.host if request.client else "?"
     if rate_limited(ip):
         raise HTTPException(429, "Too many attempts. Wait 15 minutes.")
@@ -102,6 +110,8 @@ class PwIn(BaseModel):
 
 @app.post("/api/password")
 def change_password(body: PwIn, response: Response, user: User = Auth):
+    if getattr(user, "service", False):
+        raise HTTPException(400, "Change passwords in the hub")
     if not check_pw(body.current, user.password_hash):
         raise HTTPException(400, "Current password is wrong")
     if len(body.new) < 10:
@@ -521,6 +531,7 @@ RANGES = {
     "max_per_trade_usd": (0, 1e8), "max_daily_spend_usd": (0, 1e8), "auto_pick_count": (1, 30), "max_data_age_hours": (1, 48), "max_gap_hours": (0, 48),
     "bad_tick_sigma": (3, 100), "max_quote_deviation": (0.002, 0.5), "ood_max_features": (1, 30),
     "max_model_disagreement": (0.05, 1.0), "recency_half_life_days": (14, 3650),
+    "trade_learning_min_graded": (0, 100000), "trade_learning_min_auc": (0.5, 0.8),
 }
 
 
@@ -639,10 +650,15 @@ def set_mode(body: ModeIn, user: User = Auth):
     if body.mode == "live":
         if config.DATA_SOURCE == "synthetic":
             raise HTTPException(400, "Live trading is disabled in synthetic demo mode")
-        if not check_pw(body.password, user.password_hash):
+        # the hub re-checks its own user's password and 2FA code before it forwards this
+        if not getattr(user, "service", False) and not check_pw(body.password, user.password_hash):
             raise HTTPException(400, "Password is wrong")
         if body.confirm != "GO LIVE":
             raise HTTPException(400, 'Type GO LIVE to confirm')
+        gate = brain.prediction_gate()
+        if get_settings().get("lock_trading_until_proven", True) and not gate["ok"]:
+            raise HTTPException(400, "Predictions haven't proven accurate yet: " + "; ".join(
+                f"{c['name']}: {c['detail']}" for c in gate["checks"] if not c["ok"]))
         try:
             info = AlpacaBroker("live").check()
         except Exception as e:
@@ -699,3 +715,71 @@ def close_pos(pid: int, user: User = Auth):
 def close_all(user: User = Auth):
     engine.close_all()
     return {"ok": True}
+
+
+# ---------------- validation: is trading and learning actually working? ----------------
+@app.get("/api/validate")
+def validate(user: User = Auth):
+    """Each check is ok / warn / fail with a plain-language detail. Read-only and cheap (no orders placed;
+    the paper trade test is separate: POST /api/alpaca/selftest)."""
+    from .market_data import load_candles, tf_seconds
+    from . import reality
+    st = get_settings()
+    nowt = now()
+    checks = []
+
+    def add(name, ok, detail, warn=False):
+        checks.append({"name": name, "ok": bool(ok), "level": "ok" if ok else ("warn" if warn else "fail"), "detail": detail})
+
+    es = engine.status
+    tick_age = nowt - es["last_tick"] if es.get("last_tick") else None
+    add("Engine running", es.get("running") and tick_age is not None and tick_age < 180,
+        f"last tick {tick_age:.0f}s ago" if tick_age is not None else "no tick yet")
+    acct = es.get("account") or {}
+    add("Alpaca account reachable", bool(acct) and not acct.get("error"),
+        acct.get("error") or (f"{acct.get('status', '?')} · crypto {acct.get('crypto_status', '?')} · equity "
+                              f"${float(acct.get('equity') or 0):,.2f}" if acct else "not synced yet"))
+    stale = []
+    for sym in st["symbols"]:
+        h = load_candles(sym, "1h", limit=1)
+        age = (nowt - (int(h["ts"].iloc[-1]) + 3600)) / 3600 if len(h) else None
+        if age is None or age > st["max_data_age_hours"]:
+            stale.append(f"{sym} ({'none' if age is None else f'{age:.1f}h old'})")
+    add("Market data fresh", not stale, "every coin's newest candle is recent" if not stale else "stale: " + ", ".join(stale))
+    add("Model trained", brain.model is not None, f"champion v{brain.version}" if brain.model is not None else "no model yet")
+    if brain.model is not None:
+        age_h = (nowt - brain.last_train_ts) / 3600 if brain.last_train_ts else None
+        add("Retraining on schedule", age_h is not None and age_h < 2 * st["retrain_hours"] + 2,
+            f"last training {age_h:.1f}h ago (every {st['retrain_hours']}h)" if age_h is not None else "not trained since start", warn=True)
+        with session() as s:
+            mv = s.get(ModelVersion, brain.version)
+            auc = ((mv.metrics or {}).get("holdout") or {}).get("auc") if mv else None
+        add("Model beats a coin flip on unseen data", auc is not None and auc > 0.5,
+            f"holdout AUC {auc:.3f}" if auc is not None else "no holdout score")
+        add("Edge after fees on unseen data", brain.edge_ok, "yes" if brain.edge_ok else
+            "no after-fee edge yet: live trading is blocked until there is one", warn=True)
+    if st.get("lock_trading_until_proven", True):
+        g = brain.prediction_gate(st)
+        add("Predictions proven (trading unlocked)", g["ok"], "yes: graded predictions passed every check" if g["ok"] else
+            "trading locked until: " + "; ".join(f"{c['name']} {c['detail']}" for c in g["checks"] if not c["ok"]), warn=True)
+    tfs = tf_seconds(st["timeframe"])
+    with session() as s:
+        last_pred = s.scalar(select(func.max(Prediction.created_at)))
+        graded = s.scalar(select(func.count()).select_from(Prediction).where(Prediction.resolved.is_(True))) or 0
+        due = s.scalar(select(func.count()).select_from(Prediction).where(
+            Prediction.resolved.is_(False), Prediction.resolve_ts < nowt - 2 * tfs)) or 0
+        errors = s.scalar(select(func.count()).select_from(Event).where(Event.level == "error", Event.ts > nowt - 86400)) or 0
+    add("Making predictions every candle", last_pred is not None and nowt - last_pred < 2 * tfs + 600,
+        f"latest {(nowt - last_pred) / 60:.0f} min ago" if last_pred else "none yet")
+    add("Grading predictions (learning from outcomes)", due == 0,
+        f"{graded:,} graded" + (f"; {due} overdue" if due else ""))
+    cf = reality.confidence_report()
+    add("Confidence matches reality", not cf.get("overconfident"),
+        f"said {cf['stated']:.0%}, won {cf['actual']:.0%} (last {cf['n']})" if cf.get("n") else "not enough graded signals yet",
+        warn=True)
+    add("Kill switch clear", not st.get("kill_switch"), "clear" if not st.get("kill_switch") else "ON")
+    add("No reality-check pause", not st.get("guard_pause"), "clear" if not st.get("guard_pause") else "live entries paused", warn=True)
+    add("Trading enabled", st.get("trading_enabled"), "on" if st.get("trading_enabled") else "paused", warn=True)
+    add("No errors in the last 24h", errors == 0, f"{errors} error(s) in the log" if errors else "none", warn=True)
+    fails = [c for c in checks if c["level"] == "fail"]
+    return {"ok": not fails, "checks": checks, "at": nowt, "mode": st["mode"]}
