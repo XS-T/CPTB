@@ -36,6 +36,12 @@ SECRET_KEY = os.getenv("SECRET_KEY", "")
 ADMIN_USER = os.getenv("ADMIN_USER", "admin")
 ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "")
 SESSION_HOURS = int(os.getenv("SESSION_HOURS", "12"))
+# Serving under a sub-path, e.g. "/cptb" when the Predictions Bot hub passes this dashboard through.
+# Empty (the default) = served at the site root, as before.
+_bp = os.getenv("BASE_PATH", "").strip().strip("/")
+BASE_PATH = f"/{_bp}" if _bp else ""
+# Login cookie name. Bots sharing one domain (behind the hub) need different names so logins don't collide.
+COOKIE_NAME = os.getenv("COOKIE_NAME", "cb_session")
 COOKIE_SECURE = os.getenv("COOKIE_SECURE", "false").lower() == "true"
 
 # Alpaca. Paper and live are separate accounts with separate key pairs.

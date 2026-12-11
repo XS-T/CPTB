@@ -1,5 +1,6 @@
 // ---------- helpers ----------
 const $ = (id) => document.getElementById(id);
+const BASE = document.querySelector('meta[name="base-path"]')?.content || '';  // e.g. "/cptb" behind the hub
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const usd = (v, d = 2) => v == null ? '—' : (v < 0 ? '-$' : '$') + Math.abs(v).toLocaleString(undefined, {minimumFractionDigits: d, maximumFractionDigits: d});
 const pct = (v, d = 1) => v == null ? '—' : (v * 100).toFixed(d) + '%';
@@ -11,8 +12,8 @@ const dt = (ts) => ts ? new Date(ts * 1000).toLocaleString([], {month: 'short', 
 
 async function api(path, body) {
   const opt = body === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Requested-With': 'dashboard'}, body: JSON.stringify(body)};
-  const r = await fetch(path, opt);
-  if (r.status === 401) { location.href = '/login'; throw new Error('logged out'); }
+  const r = await fetch(BASE + path, opt);
+  if (r.status === 401) { location.href = BASE + '/login'; throw new Error('logged out'); }
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.detail || r.statusText);
   return j;
@@ -565,7 +566,7 @@ $('killBtn').onclick = () => S.kill_switch ? act(() => api('/api/kill', {on: fal
 $('killCancel').onclick = () => $('killModal').classList.remove('open');
 $('killOnly').onclick = () => { $('killModal').classList.remove('open'); act(() => api('/api/kill', {on: true}), 'Kill switch ON'); };
 $('killClose').onclick = () => { $('killModal').classList.remove('open'); act(() => api('/api/kill', {on: true, close_all: true}), 'Kill switch ON, positions closed'); };
-$('logoutBtn').onclick = async () => { await api('/api/logout', {}); location.href = '/login'; };
+$('logoutBtn').onclick = async () => { await api('/api/logout', {}); location.href = BASE + '/login'; };
 $('closeAllBtn').onclick = () => confirm('Sell every open position now?') && act(() => api('/api/close_all', {}), 'All positions closed');
 $('posTbl').onclick = (e) => { const id = e.target.dataset.close; if (id && confirm('Close this position?')) act(() => api(`/api/positions/${id}/close`, {}), 'Position closed'); };
 $('retrainBtn').onclick = () => act(() => api('/api/retrain', {}), 'Retraining started — takes a minute');

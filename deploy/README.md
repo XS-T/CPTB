@@ -1,4 +1,8 @@
-# Deploying on Portainer (with or without Traefik)
+# Deploying on Portainer
+
+**Running all three bots (CPTB, PCBP and the Predictions Bot)?** Use the single combined stack in [XS-T/Predictions-Bot](https://github.com/XS-T/Predictions-Bot) (`deploy/README.md` there). The Predictions Bot is the hub: it's the only one on Traefik, and it serves this dashboard at `https://<hub domain>/cptb/`. That stack also moves your existing CPTB data across without touching the original.
+
+The stacks below run CPTB on its own. They have no Traefik configuration; the bot joins a private Docker network called `bots`, which the other bots share.
 
 Pick one row:
 
@@ -6,15 +10,13 @@ Pick one row:
 |---|---|---|
 | Portainer | Portainer builds it from your Git repo | `deploy/portainer/stack-git.yml` |
 | Portainer | Prebuilt image (GHCR or built on the host) | `deploy/portainer/stack-image.yml` |
-| Portainer + Traefik | Portainer builds it from your Git repo | `deploy/portainer-traefik/stack-git.yml` |
-| Portainer + Traefik | Prebuilt image | `deploy/portainer-traefik/stack-image.yml` |
 
 Every stack:
 - keeps the bot's data (database, models, secret key) in a named volume, `crypto-bot-data`, so it survives redeploys and updates;
 - has a health check (`/healthz`), so Portainer shows the container as healthy or unhealthy;
 - reads all settings from Portainer's stack environment variables. A template with every variable is in `deploy/stack.env.example`.
 
-Required variables: `ADMIN_PASSWORD`, `ALPACA_PAPER_KEY`, `ALPACA_PAPER_SECRET`. Traefik stacks also need `BOT_DOMAIN`.
+Required variables: `ADMIN_PASSWORD`, `ALPACA_PAPER_KEY`, `ALPACA_PAPER_SECRET`.
 
 ---
 
@@ -24,7 +26,7 @@ Required variables: `ADMIN_PASSWORD`, `ALPACA_PAPER_KEY`, `ALPACA_PAPER_SECRET`.
 2. In Portainer: **Stacks → Add stack** → name it `crypto-bot` → **Repository**.
    - Repository URL: `https://github.com/XS-T/CPTB`
    - Reference: `refs/heads/master`
-   - Compose path: `deploy/portainer/stack-git.yml`, or `deploy/portainer-traefik/stack-git.yml` for Traefik
+   - Compose path: `deploy/portainer/stack-git.yml`
    - For a private repo: turn on **Authentication** and use a GitHub token with repo read access.
 3. Under **Environment variables**, click **Load variables from .env file** and upload your filled-in copy of `deploy/stack.env.example`, or add the variables one by one.
 4. **Deploy the stack.** The first build takes a few minutes, mostly installing pandas and scikit-learn.
@@ -40,7 +42,7 @@ Required variables: `ADMIN_PASSWORD`, `ALPACA_PAPER_KEY`, `ALPACA_PAPER_SECRET`.
      1. On GitHub: Settings → Developer settings → Personal access tokens → **Tokens (classic)** → Generate new token (classic). Tick only `read:packages`. GitHub Packages don't accept fine-grained tokens.
      2. In Portainer: **Registries → Add registry → Custom registry**. Name it `GHCR`, set the registry URL to `ghcr.io`, and turn on authentication. Username: `XS-T`. Password: the token. Save. (Newer Portainer versions also offer a **GitHub** registry type; use the same username and token.)
    - **Or make the image public:** GitHub → your profile → **Packages → crypto-bot → Package settings → Change visibility → Public**. The code stays private; only the built image becomes pullable by anyone.
-3. **Stacks → Add stack → Web editor.** Paste `deploy/portainer/stack-image.yml` (or the `-traefik` one). `BOT_IMAGE` already defaults to `ghcr.io/xs-t/crypto-bot:latest`.
+3. **Stacks → Add stack → Web editor.** Paste `deploy/portainer/stack-image.yml`. `BOT_IMAGE` already defaults to `ghcr.io/xs-t/crypto-bot:latest`.
 4. To update later: open the stack, click **Update the stack**, and tick **Re-pull image**. Or set `PULL_POLICY=always`.
 
 **"error from registry: unauthorized"** means GHCR refused the pull. GHCR gives the same answer for an image name that doesn't exist, so check, in this order:
@@ -53,35 +55,11 @@ Required variables: `ADMIN_PASSWORD`, `ALPACA_PAPER_KEY`, `ALPACA_PAPER_SECRET`.
 
 ---
 
-## Plain Portainer (no Traefik)
+## Dashboard address
 
 The dashboard is on `http://<server-ip>:8000`. Change the port with `BOT_PORT`.
 
-That's plain HTTP, so keep it on your home LAN or reach it over a VPN or SSH tunnel. Don't port-forward it to the internet. For access from outside, use the Traefik version.
-
-## Portainer + Traefik
-
-The stack publishes **no ports**. Traefik reaches the container over its Docker network, and serves the dashboard over HTTPS at `https://BOT_DOMAIN`.
-
-Match these four variables to your Traefik setup:
-
-| Variable | Default | How to find yours |
-|---|---|---|
-| `BOT_DOMAIN` | (required) | A DNS name that points at your Traefik host, e.g. `bot.yourdomain.com` |
-| `TRAEFIK_NETWORK` | `traefik` | `docker network ls`. It's the network your Traefik container is on (in Portainer: Containers → traefik → Networks) |
-| `TRAEFIK_ENTRYPOINT` | `websecure` | Your Traefik static config: the HTTPS entrypoint (`entryPoints.<name>.address: ":443"`) |
-| `TRAEFIK_CERTRESOLVER` | `letsencrypt` | Your Traefik static config: `certificatesResolvers.<name>` |
-
-What the stack adds:
-- `Host()` routing on your domain;
-- TLS through your certificate resolver;
-- security headers (HSTS, no framing, nosniff);
-- secure-only login cookies (`COOKIE_SECURE=true`);
-- real client IPs passed through from Traefik, so the login rate limit and logs see the actual visitor (`FORWARDED_ALLOW_IPS=*`, which is safe here because only Traefik can reach the container).
-
-**LAN-only Traefik without certificates.** In the stack file, delete the two `tls` label lines and set `TRAEFIK_ENTRYPOINT` to your HTTP entrypoint (usually `web`). Then also change `COOKIE_SECURE: "true"` to `"false"`, or logins won't stick over plain HTTP.
-
-**Traefik that sets the certificate resolver on the entrypoint** (`entryPoints.websecure.http.tls.certResolver`). Set `TRAEFIK_CERTRESOLVER` to that same name. That's harmless, or you can delete the `certresolver` label line.
+That's plain HTTP, so keep it on your home LAN or reach it over a VPN or SSH tunnel. Don't port-forward it to the internet. For HTTPS from outside, run it behind the Predictions Bot hub instead.
 
 ---
 
