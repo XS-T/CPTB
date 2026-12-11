@@ -242,13 +242,11 @@ The Learning tab's model history has these controls:
 
 Model files are found by name inside the current `data/models` folder. Moving the data folder (Windows to a Docker volume, or to another server) keeps every model working.
 
-## Deploy with Docker / Portainer / Traefik
+## Deploy with Docker / Portainer
 
-See **[deploy/README.md](deploy/README.md)**. It has ready-made Portainer stacks for:
-- plain Portainer (dashboard on a port);
-- Portainer + Traefik (HTTPS on your domain).
+**All three bots together (recommended):** use the combined stack in [XS-T/Predictions-Bot](https://github.com/XS-T/Predictions-Bot). The Predictions Bot is the hub and the only one on Traefik; this dashboard is served through it at `https://<hub domain>/cptb/`, and existing data is migrated automatically.
 
-Each can either build from your Git repo or use a prebuilt image, which the included GitHub Action publishes to GHCR.
+**CPTB on its own:** see **[deploy/README.md](deploy/README.md)** for plain Portainer stacks (dashboard on a port, private `bots` network, no Traefik). Each can build from your Git repo or use the prebuilt image the included GitHub Action publishes to GHCR.
 
 Plain Docker Compose on any Linux box: `cp .env.example .env`, edit it, then `docker compose up -d --build`. The dashboard is on `127.0.0.1:8000`; use an SSH tunnel to reach it.
 
@@ -303,7 +301,7 @@ A pop-up appears when training finishes and whenever the bot buys or sells. Clic
 ## Files
 
 ```
-deploy/               Portainer + Traefik stacks, env template, build script (see deploy/README.md)
+deploy/               Portainer stacks (no Traefik; private bots network), env template, build script
 .github/workflows/    GitHub Action that builds the Docker image to GHCR
 app/config.py         .env loading
 app/db.py             SQLite models + runtime settings (defaults live here)

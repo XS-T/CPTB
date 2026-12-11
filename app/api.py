@@ -3,7 +3,7 @@ import threading
 
 import numpy as np
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from sqlalchemy import select
@@ -33,11 +33,23 @@ async def security_headers(request: Request, call_next):
 
 
 # ---------------- pages ----------------
+def page(name: str) -> HTMLResponse:
+    """A dashboard page with its links pointed at BASE_PATH (empty when served at the site root)."""
+    b = config.BASE_PATH
+    html = (STATIC / name).read_text(encoding="utf-8")
+    html = html.replace('href="/static/', f'href="{b}/static/').replace('src="/static/', f'src="{b}/static/')
+    html = html.replace("<head>", f'<head>\n<meta name="base-path" content="{b}">', 1)
+    return HTMLResponse(html, headers={"Cache-Control": "no-store"})
+
+
+COOKIE_PATH = config.BASE_PATH or "/"
+
+
 @app.get("/")
 def index(request: Request):
     if not request.cookies.get(COOKIE):
-        return RedirectResponse("/login")
-    return FileResponse(STATIC / "index.html")
+        return RedirectResponse(f"{config.BASE_PATH}/login")
+    return page("index.html")
 
 
 @app.get("/healthz")
@@ -51,7 +63,7 @@ def healthz():
 
 @app.get("/login")
 def login_page():
-    return FileResponse(STATIC / "login.html")
+    return page("login.html")
 
 
 # ---------------- auth ----------------
@@ -71,7 +83,7 @@ def login(body: LoginIn, request: Request, response: Response):
         record_fail(ip)
         log(f"Failed login for '{body.username[:40]}' from {ip}", "warn")
         raise HTTPException(401, "Wrong username or password")
-    response.set_cookie(COOKIE, make_token(u), httponly=True, samesite="strict",
+    response.set_cookie(COOKIE, make_token(u), httponly=True, samesite="strict", path=COOKIE_PATH,
                         secure=config.COOKIE_SECURE, max_age=config.SESSION_HOURS * 3600)
     log(f"Login: {u.username} from {ip}")
     return {"ok": True}
@@ -79,7 +91,7 @@ def login(body: LoginIn, request: Request, response: Response):
 
 @app.post("/api/logout")
 def logout(response: Response):
-    response.delete_cookie(COOKIE)
+    response.delete_cookie(COOKIE, path=COOKIE_PATH)
     return {"ok": True}
 
 
@@ -99,7 +111,7 @@ def change_password(body: PwIn, response: Response, user: User = Auth):
         u.password_hash = hash_pw(body.new)
         u.token_version += 1  # logs out every other session
         user = u
-    response.set_cookie(COOKIE, make_token(user), httponly=True, samesite="strict",
+    response.set_cookie(COOKIE, make_token(user), httponly=True, samesite="strict", path=COOKIE_PATH,
                         secure=config.COOKIE_SECURE, max_age=config.SESSION_HOURS * 3600)
     (config.DATA_DIR / "initial_password.txt").unlink(missing_ok=True)
     log("Dashboard password changed")

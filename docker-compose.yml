@@ -9,11 +9,16 @@ services:
     environment:
       HOST: 0.0.0.0
       DATA_DIR: /data
+    networks: [bots]   # private network shared with the other bots (no Traefik)
     volumes:
       - crypto-bot-data:/data      # named volume: works with the container's non-root user
-    # Localhost only. Use an SSH tunnel, or Traefik (deploy/portainer-traefik) for HTTPS on a domain.
+    # Localhost only. Use an SSH tunnel, or run all bots behind the Predictions Bot hub (HTTPS via its Traefik).
     ports:
       - "127.0.0.1:8000:8000"
 
 volumes:
   crypto-bot-data:
+
+networks:
+  bots:
+    name: bots   # fixed name: CPTB, PCBP and the Predictions Bot hub can reach each other by service name

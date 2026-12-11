@@ -10,7 +10,7 @@ from sqlalchemy import select
 from . import config
 from .db import User, log, session
 
-COOKIE = "cb_session"
+COOKIE = config.COOKIE_NAME
 
 
 def _secret() -> str:

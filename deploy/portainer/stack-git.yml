@@ -28,6 +28,7 @@ services:
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
     ports:
       - "${BOT_PORT:-8000}:8000"      # dashboard at http://<server-ip>:BOT_PORT
+    networks: [bots]   # private network shared with the other bots (no Traefik)
     volumes:
       - crypto-bot-data:/data
     healthcheck:
@@ -42,3 +43,7 @@ services:
 
 volumes:
   crypto-bot-data:
+
+networks:
+  bots:
+    name: bots   # fixed name: CPTB, PCBP and the Predictions Bot hub can reach each other by service name
