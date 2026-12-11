@@ -19,6 +19,7 @@ import numpy as np
 from sqlalchemy import select
 
 from .db import CoinScan, ModelVersion, get_settings, log, now, session, set_setting
+from . import mtf
 from .features import FEATURES, add_realistic_labels, build_features
 from .market_data import BENCH, get_prices, load_candles, sync_candles
 
@@ -68,6 +69,7 @@ def score_coin(sym, st, brain, per_symbol, btc4):
         return out
     sim_st = {**st, "slippage": hs}
     f = build_features(df4, None if sym == BENCH else btc4)
+    f = mtf.attach(f, sym, tfs)
     f = add_realistic_labels(f, hourly, tfs, sim_st)
     recent = f[f["ts"] >= f["ts"].max() - 180 * 86400].dropna(subset=["y"] + FEATURES[:20])
     out["random_win_rate"] = float((recent["fwd_ret"] > 0).mean()) if len(recent) else None

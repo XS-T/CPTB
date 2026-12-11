@@ -25,6 +25,7 @@ from sqlalchemy import func, select
 
 from . import config
 from .db import ModelVersion, Prediction, Trade, get_settings, log, now, session, set_setting
+from . import mtf
 from .features import (FEATURES, add_realistic_labels, build_features, label_signature, round_trip_cost,
                        simulate_trades)
 from .market_data import BENCH, load_candles
@@ -101,6 +102,7 @@ class Brain:
             if len(df) < 300:
                 continue
             f = build_features(df, None if sym == BENCH else btc)
+            f = mtf.attach(f, sym, tfs)  # the same market on 1m, 5m, 15m, 1h, 4h and 1d candles
             f = add_realistic_labels(f, load_candles(sym, "1h"), tfs, settings)
             for r in bad_ranges(sym):  # data you marked as wrong never becomes a lesson
                 touch = (f["ts"] <= r.end) & (f["ts"] + tfs + settings["horizon_hours"] * 3600 >= r.start)

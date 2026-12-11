@@ -17,7 +17,7 @@ from sklearn.exceptions import ConvergenceWarning
 from sklearn.metrics import log_loss, roc_auc_score
 from sklearn.neural_network import MLPClassifier
 
-from .features import FEATURES
+from .features import BASE_FEATURES
 
 
 def _auc(y, p):
@@ -44,7 +44,9 @@ class NeuralNet:
     # --- preprocessing: median-impute, standardise, clip outliers (NNs hate unscaled/NaN inputs) ---
     def _prep_fit(self, X):
         X = np.asarray(X, dtype=float)
-        self.med = np.nanmedian(X, axis=0)
+        with warnings.catch_warnings():  # an input with no values yet (e.g. minutes still downloading) -> 0
+            warnings.simplefilter("ignore", RuntimeWarning)
+            self.med = np.nanmedian(X, axis=0)
         self.med = np.where(np.isnan(self.med), 0.0, self.med)
         Xi = np.where(np.isnan(X), self.med, X)
         self.mu, self.sd = Xi.mean(axis=0), Xi.std(axis=0)
@@ -64,6 +66,8 @@ class NeuralNet:
             on_epoch=None, epochs=None):
         """Epoch-by-epoch training. With a validation set: early stopping on validation loss, best weights kept.
         Without one (final refit on all data): runs exactly `epochs` epochs."""
+        if hasattr(X, "columns"):
+            self.features_ = list(X.columns)
         if X_val is None:
             self._prep_fit(X)
         else:
@@ -105,7 +109,7 @@ class NeuralNet:
         return self
 
     def predict_proba(self, X):
-        X = X[FEATURES] if hasattr(X, "columns") else X
+        X = X[getattr(self, "features_", BASE_FEATURES)] if hasattr(X, "columns") else X
         return self.net.predict_proba(self._prep(X))
 
 
@@ -122,11 +126,18 @@ class GBM:
         self.model = make_gbm()
 
     def fit(self, X, y, sample_weight=None, **_):
+        if hasattr(X, "columns"):
+            self.features_ = list(X.columns)
+            empty = X.columns[X.isna().all()]
+            if len(empty):  # an input with no values at all yet (e.g. an advisor not connected): constant 0
+                X = X.copy()
+                X[empty] = 0.0
         self.model.fit(X, y, sample_weight=sample_weight)
         return self
 
     def predict_proba(self, X):
-        X = X[FEATURES] if hasattr(X, "columns") else X
+        # models remember their own input columns; models saved before they did were trained on the base list
+        X = X[getattr(self, "features_", BASE_FEATURES)] if hasattr(X, "columns") else X
         return self.model.predict_proba(X)
 
 
