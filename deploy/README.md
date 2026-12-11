@@ -1,8 +1,8 @@
 # Deploying on Portainer
 
-**Running all three bots (CPTB, PCBP and the Predictions Bot)?** Use the single combined stack in [XS-T/Predictions-Bot](https://github.com/XS-T/Predictions-Bot) (`deploy/README.md` there). The Predictions Bot is the hub: it's the only one on Traefik, and it serves this dashboard at `https://<hub domain>/cptb/`. That stack also moves your existing CPTB data across without touching the original.
+**Running all three bots (CPTB, PCBP and the Predictions Bot)?** Use the single combined stack in [XS-T/Predictions-Bot](https://github.com/XS-T/Predictions-Bot) (`deploy/README.md` there) instead of these files. There, the Predictions Bot is the hub: the only container on Traefik and the one dashboard for all three bots. CPTB runs headless (`HEADLESS=true`), with no pages, no login and no published port, and is controlled from the hub's CPTB page. That stack also copies your existing CPTB volume across once without touching the original.
 
-The stacks below run CPTB on its own. They have no Traefik configuration; the bot joins a private Docker network called `bots`, which the other bots share.
+The stacks below run CPTB **on its own**, with its own dashboard on a port. They have no Traefik configuration; the bot joins a private Docker network called `bots`.
 
 Pick one row:
 
@@ -59,15 +59,16 @@ Required variables: `ADMIN_PASSWORD`, `ALPACA_PAPER_KEY`, `ALPACA_PAPER_SECRET`.
 
 The dashboard is on `http://<server-ip>:8000`. Change the port with `BOT_PORT`.
 
-That's plain HTTP, so keep it on your home LAN or reach it over a VPN or SSH tunnel. Don't port-forward it to the internet. For HTTPS from outside, run it behind the Predictions Bot hub instead.
+That's plain HTTP, so keep it on your home LAN or reach it over a VPN or SSH tunnel. Don't port-forward it to the internet. For HTTPS from outside, use the combined stack, where the hub is the only thing exposed (behind Traefik, with 2FA).
 
 ---
 
 ## After it's running
 
 - **Logs:** Portainer → Containers → crypto-bot → Logs. If you didn't set `ADMIN_PASSWORD`, the deploy is refused, so you'll never get a random password you can't find.
-- **First start** downloads about 2 years of hourly bars from Alpaca, then trains the neural network. Watch the status strip and the Learning tab.
-- **Check trading works:** Settings → **Run paper trade test**.
+- **First start** downloads every hourly bar Alpaca has, trains the first model, then downloads all 1-minute history in the background (roughly 150–250 MB per coin) and retrains once it's complete. Watch the status strip and the Learning tab.
+- **No trades at first is normal.** The bot buys nothing until its predictions have proven accurate (300+ graded predictions, AUC 0.55+, honest confidence). The status strip and the Checks tab say what it's waiting for.
+- **Check trading works:** Settings → **Run paper trade test**. It places a real paper order even while trading is locked.
 - **Reset the dashboard password:** Containers → crypto-bot → **Console** (`/bin/sh`) → `python -m app.reset_password NEW_PASSWORD`.
 - **Back up** the `crypto-bot-data` volume: Volumes → crypto-bot-data, or `docker run --rm -v crypto-bot-data:/d -v $PWD:/b alpine tar czf /b/crypto-bot-data.tgz -C /d .`.
 - **Moving from Windows:** copy `data/bot.db` and `data/models/` into the volume to keep the bot's history and what it has learned.
