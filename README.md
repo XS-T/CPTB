@@ -318,6 +318,19 @@ app/api.py            Dashboard API (login, sessions, controls)
 app/static/           Dashboard UI
 ```
 
+## Tests
+
+`pip install -r requirements-dev.txt && python -m pytest -q tests` (CI runs it on every push and pull request):
+- **Trading:** against a strict fake Alpaca. Covers the paper trade test, buy/sell round trips with real fee and slippage records (including the later CFEE fee sync), spending limits, kill switch and pause, weak signals not trading, and quantities Alpaca accepts.
+- **Learning:** the trade-outcome rules (flat market, target, stop, same-hour tie, gap through the stop), finding a real pattern on unseen data, not inventing one in noise, and the full train → predict → grade pipeline.
+- **API:** login and CSRF, the hub's internal key, headless mode, and `/api/validate`.
+
+## Managed by the Predictions Bot hub
+
+In the combined stack (XS-T/Predictions-Bot), CPTB runs with `HEADLESS=true` and `INTERNAL_TOKEN=<secret>`:
+- **No pages or password login of its own.** The hub's server calls this API with `X-Internal-Token`, and logs each action under the hub user who made it (`hub:<name>`).
+- **`GET /api/validate`** reports whether trading and learning are actually working: engine, Alpaca account, fresh data, model and retraining, unseen-data AUC, predictions being made and graded, confidence vs reality, kill switch, and recent errors.
+
 ## Notes
 
 - The Alpaca code was tested against a simulated Alpaca API, not a real account. Run *Test paper account* first and watch the first few paper trades in the Logs tab.
