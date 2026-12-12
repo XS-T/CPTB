@@ -172,6 +172,14 @@ function notify(title, body) {
   try { if (window.Notification && Notification.permission === 'granted') new Notification(title, {body}); } catch (e) {}
 }
 function setStrip(kind, html) { $('botStatus').className = 'status-strip ' + kind; $('bsText').innerHTML = html; }
+function noModelReason(s) {  // why there's no model yet, in plain words (status strip + Learning tab)
+  const e = s.engine, m = s.model, b = e.backfill, ms = m.meta || {}, lr = ms.last_result;
+  if (b && b.done < b.total) return `downloading price history from Alpaca (${b.done}/${b.total} coins), then it trains`;
+  if (m.training) return `training the first model now (${esc(ms.train_stage || 'starting')})`;
+  if (e.data_note) return `${esc(e.data_note)}; it trains as soon as that history is in`;
+  if (lr && !lr.ok) return `the last training attempt didn't finish: ${esc(lr.msg)}`;
+  return 'preparing the first training run';
+}
 function renderStatusStrip(s) {
   const e = s.engine, m = s.model, b = e.backfill, ms = m.meta || {};
   if (s.account && s.account.error) return setStrip('warn', `Alpaca account unavailable: ${esc(s.account.error)}`);
@@ -185,7 +193,7 @@ function renderStatusStrip(s) {
   }
   if (e.data_note && !m.version) return setStrip('warn', esc(e.data_note) + ' — will train as soon as history is in.');
   const lr = ms.last_result;
-  if (!m.version) return setStrip('busy', lr && !lr.ok ? `Waiting to train: ${esc(lr.msg)}` : 'Preparing first model…');
+  if (!m.version) return setStrip(lr && !lr.ok ? 'warn' : 'busy', 'No model yet: ' + noModelReason(s));
   const res = lr && lr.ok ? (lr.promoted ? ` · last training ${ago(lr.ts)}: new model v${lr.version} promoted (${lr.seconds}s)`
                                          : ` · last training ${ago(lr.ts)}: challenger rejected, kept v${m.version}`)
             : lr && !lr.ok ? ` · last training ${ago(lr.ts)}: ${esc(lr.msg)}` : '';
@@ -432,21 +440,23 @@ async function refreshStatus() {
   if (s.engine.tradable) $('tradableHint').textContent = 'Tradable on Alpaca: ' + s.engine.tradable.join(', ');
 
   const m = s.model, h = m.metrics?.holdout;
+  const after = '<span class="muted">after the first training</span>';
   $('loops').innerHTML = `
-    <table>
-      <tr><td>Market model</td><td>${m.version ? 'v' + m.version : '—'} ${m.training ? '<span class="pill">training…</span>' : ''}</td></tr>
-      <tr><td>Holdout AUC</td><td class="num">${h ? h.auc.toFixed(3) : '—'}</td></tr>
-      <tr><td>Holdout sim trades</td><td class="num">${h ? `${h.trades_at_threshold} · avg net ${pct(h.avg_net_ret_at_threshold, 2)}` : '—'}</td></tr>
-      <tr><td>Edge check (gates live trading)</td><td>${m.edge_ok ? '<span class="pill win">passed</span>' : '<span class="pill loss">no proven edge — live trading blocked</span>'}</td></tr>
-      <tr><td>Last trained</td><td>${ago(m.last_train_ts)}</td></tr>
-      <tr><td>Next retrain</td><td>${m.last_train_ts ? ago(m.last_train_ts + S.retrain_hours * 3600) : '—'}</td></tr>
+    ${m.version ? '' : `<div class="note" style="margin:0 0 10px">No model yet: ${noModelReason(s)}. These fill in once it has trained.</div>`}
+    <table class="kvt">
+      <tr><td>Market model</td><td>${m.version ? 'v' + m.version : after} ${m.training ? '<span class="pill">training…</span>' : ''}</td></tr>
+      <tr><td>Holdout AUC</td><td class="num">${h ? h.auc.toFixed(3) : after}</td></tr>
+      <tr><td>Holdout sim trades</td><td class="num">${h ? `${h.trades_at_threshold} · avg net ${pct(h.avg_net_ret_at_threshold, 2)}` : after}</td></tr>
+      <tr><td>Edge check (gates live trading)</td><td>${m.edge_ok ? '<span class="pill win">passed</span>' : m.version ? '<span class="pill loss">no proven edge — live trading blocked</span>' : '<span class="pill">not checked yet — live trading blocked</span>'}</td></tr>
+      <tr><td>Last trained</td><td>${m.last_train_ts ? ago(m.last_train_ts) : 'never'}</td></tr>
+      <tr><td>Next retrain</td><td>${m.last_train_ts ? ago(m.last_train_ts + S.retrain_hours * 3600) : 'as soon as history is in'}</td></tr>
       <tr><td>Calibration from live record</td><td>${m.calibrated ? '<span class="pill win">active</span>' : '<span class="pill">needs ~60 graded predictions</span>'}</td></tr>
       <tr><td>Entry threshold</td><td class="num">${pct(thr)} ${S.auto_threshold ? '(self-tuning)' : '(manual)'}</td></tr>
       <tr><td>Alpaca trades learned from</td><td class="num">${(() => { const t = (m.meta || {}).trades_by_mode || {}; return Object.keys(t).length ? Object.entries(t).map(([k, v]) => `${k} ${v}`).join(' · ') + ' (live counts 2×)' : 'none yet'; })()}</td></tr>
-      <tr><td>Training examples</td><td class="num">${m.metrics?.candle_samples != null ? `${m.metrics.candle_samples.toLocaleString()} from price history · ${m.metrics.trade_samples} from own trades` : '—'}</td></tr>
+      <tr><td>Training examples</td><td class="num">${m.metrics?.candle_samples != null ? `${m.metrics.candle_samples.toLocaleString()} from price history · ${m.metrics.trade_samples} from own trades` : after}</td></tr>
       <tr><td>Grading</td><td>realistic trade: ${S.horizon_hours}h max hold, fees + spread, stop ${S.stop_atr_mult}×ATR / target ${S.tp_atr_mult}×ATR${S.trailing_stop ? ', trailing' : ''}</td></tr>
       <tr><td>Real fill slippage (Alpaca)</td><td class="num">${s.engine.fill_slippage ? `${pct(s.engine.fill_slippage.median, 3)} median of ${s.engine.fill_slippage.n} fills → used in costs` : 'needs 10+ fills'}</td></tr>
-      <tr><td>Trade data in learning</td><td>${(() => { const g = (m.meta || {}).trade_gate; if (!g) return '—';
+      <tr><td>Trade data in learning</td><td>${(() => { const g = (m.meta || {}).trade_gate; if (!g) return after;
         if (!g.enabled) return '<span class="pill">gate off: trades count from the first one</span>';
         return g.ok ? '<span class="pill win">on: predictions proved good</span>' : '<span class="pill">waiting for predictions to prove good</span> <span class="muted small">' +
           g.checks.filter(c => !c.ok).map(c => esc(c.name + ': ' + c.detail)).join(' · ') + '</span>'; })()}</td></tr>
