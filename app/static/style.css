@@ -96,3 +96,9 @@ th { font-size: 11px; color: var(--muted); font-weight: 600; text-transform: upp
 
 .halves { grid-template-columns: 1fr 1fr; }
 @media (max-width: 900px) { .halves { grid-template-columns: 1fr; } }
+
+/* key/value tables (Learning loops): labels stay on one line, values wrap inside the card */
+table.kvt { table-layout: fixed; width: 100%; }
+table.kvt td:first-child { width: 40%; color: var(--muted); white-space: normal; }
+table.kvt td:last-child { white-space: normal; word-break: break-word; }
+table.kvt .pill { white-space: normal; display: inline; line-height: 1.7; }
