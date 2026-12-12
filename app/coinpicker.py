@@ -20,6 +20,7 @@ from sqlalchemy import select
 
 from .db import CoinScan, ModelVersion, get_settings, log, now, session, set_setting
 from . import mtf
+from .models import model_X
 from .features import FEATURES, add_realistic_labels, build_features
 from .market_data import BENCH, get_prices, load_candles, sync_candles
 
@@ -79,12 +80,12 @@ def score_coin(sym, st, brain, per_symbol, btc4):
         skill, out["skill_source"] = per_symbol[sym], "held-out exam from training"
     elif sym in st["symbols"] and brain.model is not None and len(recent) >= 50:
         # the model trained on this coin's recent data, so scoring it there would flatter it
-        p = brain.model.predict_proba(recent[FEATURES])[:, 1]
+        p = brain.model.predict_proba(model_X(brain.model, recent, FEATURES))[:, 1]
         skill = coin_score(p, recent["y"].to_numpy(), recent["fwd_ret"].to_numpy(), st["entry_threshold"])
         out["skill_source"] = "model trained on these days — not a fair test, retrain for one"
         in_sample = True
     elif brain.model is not None and len(recent) >= 50:
-        p = brain.model.predict_proba(recent[FEATURES])[:, 1]
+        p = brain.model.predict_proba(model_X(brain.model, recent, FEATURES))[:, 1]
         skill = coin_score(p, recent["y"].to_numpy(), recent["fwd_ret"].to_numpy(), st["entry_threshold"])
         out["skill_source"] = "last 180 days, coin never seen by the model"
     else:
